@@ -82,7 +82,7 @@ void incflo::ApplyNodalProjection (Vector<MultiFab const*> density,
     Vector<MultiFab* > Source(finest_level+1, nullptr);
     if (m_use_divu_source)
     {
-        check_divu_source_solvability();
+        if (m_verbose > 1) { print_divu_source_integral(); }
 
         neg_S.resize(finest_level+1);
         for (int lev = 0; lev <= finest_level; ++lev) {

@@ -120,14 +120,24 @@ public:
 
     // Fill the valid region of divu_source with S at the given time, computed from the
     // given state, which has at least one filled ghost cell (temperature is empty
-    // unless incflo.use_temperature = 1).  The default uses the analytic S of the
-    // probtype (prob_divu_source).  Virtual so that a derived class can compute S from
-    // the state instead.
+    // unless incflo.use_temperature = 1).  The default uses the analytic S of the test
+    // problems that have one (prob_divu_source), and compute_divu_source_from_state otherwise.
     virtual void compute_divu_source (amrex::Vector<amrex::MultiFab      *> const& divu_source,
                                       amrex::Vector<amrex::MultiFab const*> const& density,
                                       amrex::Vector<amrex::MultiFab const*> const& tracer,
                                       amrex::Vector<amrex::MultiFab const*> const& temperature,
                                       amrex::Real time);
+
+    // S from the state, with the arguments of compute_divu_source.  The default is
+    // S = div(k grad T) / (rho cp T) of a single-component ideal gas at a constant
+    // thermodynamic pressure, heated only by conduction, with the operator of the temperature
+    // diffusion; it needs incflo.use_temperature = 1.
+    virtual void compute_divu_source_from_state (
+        amrex::Vector<amrex::MultiFab      *> const& divu_source,
+        amrex::Vector<amrex::MultiFab const*> const& density,
+        amrex::Vector<amrex::MultiFab const*> const& tracer,
+        amrex::Vector<amrex::MultiFab const*> const& temperature,
+        amrex::Real time);
 
 
     ///////////////////////////////////////////////////////////////////////////
@@ -291,7 +301,11 @@ public:
     ///////////////////////////////////////////////////////////////////////////
 
     void prob_init_fluid (int lev);
-    void prob_divu_source (int lev, amrex::MultiFab& divu_source, amrex::Real time) const;
+    // Abort if the inputs do not fit the assumptions of the probtype
+    void prob_check_inputs (int lev) const;
+    // Analytic S of the test problems that have one, on every level; false for the others
+    [[nodiscard]] bool prob_divu_source (amrex::Vector<amrex::MultiFab*> const& divu_source,
+                                         amrex::Real time) const;
     void prob_set_BC_MF (amrex::Orientation const& ori, amrex::Box const& bx,
                          amrex::Array4<int> const& mask, int lev,
                          int inflow_val, int outflow_val, std::string const& field);
@@ -541,8 +555,8 @@ private:
 
     // Divergence constraint div(u) = S instead of div(u) = 0
     bool m_use_divu_source = false;
-    // Only warn once about a closed domain with a non-zero integral of S
-    bool m_divu_solvability_warned = false;
+    // Allow div(u) = S in a closed domain (only walls and periodic boundaries)
+    bool m_divu_source_allow_closed = false;
 
     // Density (if constant)
     amrex::Real m_ro_0 = 1.0;
@@ -867,6 +881,12 @@ private:
         return ( m_godunov_include_diff_in_forcing || DiffusionType::Implicit != m_diff_type );
     }
 
+    // The operators that apply the scalar diffusion are also needed for an S that comes
+    // from the conduction of the temperature (compute_divu_source_from_state)
+    [[nodiscard]] bool need_scalar_apply_op () const {
+        return need_divtau() || (m_use_divu_source && m_use_temperature);
+    }
+
     [[nodiscard]] bool AdvectMomentum () const {
         return m_advect_momentum;
     }
@@ -1034,8 +1054,12 @@ private:
     void compute_divu_source_nph ();
     // dS/dt = (S^(n+1) - S^n) / dt
     void compute_dsdt ();
-    // Warn (once) when a closed domain has a non-zero net S
-    void check_divu_source_solvability ();
+    // Abort for the boundary conditions that div(u) = S does not support
+    void check_divu_source_bcs () const;
+    // True if every boundary is periodic or a wall, so the projections are singular
+    [[nodiscard]] bool closed_domain () const;
+    // Print the integral of S in a closed domain (called with incflo.verbose > 1)
+    void print_divu_source_integral () const;
 
     void Advance (double cur_time);
     [[nodiscard]] bool writeNow () {

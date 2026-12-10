@@ -1,0 +1,51 @@
+# div(u) = S: a hot spot in a box with no-slip adiabatic walls and a pressure outflow at the top
+# (incflo.probtype = 604).  S is that of an ideal gas heated by conduction
+# (incflo::compute_divu_source_from_state).  There is no exact solution; the 3D version
+# (test_3d/benchmark.hotspot) is a regression test.
+
+stop_time               =   0.375
+max_step                =   -1
+
+incflo.cfl              =   0.5
+incflo.init_shrink      =   1.0
+
+amr.plot_int            =   100000
+amr.check_int           =   -1
+amr.plotVariables       =   velx vely p density tracer temperature divu_source
+
+incflo.use_divu_source  =   1
+incflo.use_temperature  =   1
+incflo.mu_T             =   0.005
+incflo.cp               =   1.
+incflo.ic_tem           =   1.
+
+incflo.constant_density =   0
+incflo.ro_0             =   1.
+incflo.mu               =   0.01
+incflo.diffusion_type   =   1
+incflo.gravity          =   0.  -10.
+
+incflo.ntrac            =   2
+incflo.advect_tracer    =   1
+incflo.trac_is_conservative = 1  0
+incflo.mu_s             =   0.  0.
+
+amr.n_cell              =   64  64
+amr.max_level           =   0
+
+geometry.prob_lo        =   0.  0.
+geometry.prob_hi        =   1.  1.
+geometry.is_periodic    =   0   0
+
+xlo.type                =   "nsw"
+xhi.type                =   "nsw"
+ylo.type                =   "nsw"
+yhi.type                =   "po"
+yhi.pressure            =   0.
+
+incflo.probtype         =   604
+hotspot.center          =   0.5  0.4    # fractions of each domain length
+hotspot.sigma           =   0.1         # fraction of the smallest domain length
+hotspot.amplitude       =   1.          # peak T / ic_tem - 1 (> -1; < 0 for a cold spot)
+
+incflo.verbose          =   1

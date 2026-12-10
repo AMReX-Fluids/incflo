@@ -1,0 +1,51 @@
+#!/bin/bash
+# Convergence of the div(u) = S ballistic potential flow (incflo.probtype = 603), periodic, with an
+# exact solution, with dx and dt refined together.  Run from this directory after building
+# incflo3d.gnu.MPI.ex.  It prints the Linf and L2 norms of the errors at the final time, and
+# between them the rate log2(e(n) / e(2n)), which is 2 at second order.
+#
+# From n = 32 to 64: u, v, w and p converge at second order, and the density and both tracers
+# at 1.9 in L2.  Their max errors converge at 1.0 to 1.5, because the PPM limiter clips smooth
+# extrema; without it (PPM::NoLimiter) they converge at second order.
+dt() { awk "BEGIN {printf \"%.10g\", $1/$2}"; }
+
+# The last $2 "Norm0 / Norm2" lines of out.$1.$n, for each n, as a table with one row per error
+# (and level), the columns n, and the rates between them (none for errors at roundoff, < 1e-12)
+rates () {
+    local tag=$1 nlines=$2 n
+    shift 2
+    for n in "$@"; do
+        grep "Norm0 / Norm2" out.$tag.$n | tail -n $nlines | sed "s/^/$n /"
+    done | awk '
+        $1 != n { n = $1; nn++; ns[nn] = n; k = 0 }
+        {
+            name = $0; sub(/.* of /, "", name); sub(/ error .*/, "", name)
+            k++; rows = k; label[k] = name; e[nn,k,1] = $(NF-1); e[nn,k,2] = $NF
+        }
+        END {
+            for (k = 1; k <= rows; k++) { cnt[label[k]]++ }
+            printf "  %-19s", "n ="
+            for (i = 1; i <= nn; i++) { printf "%11s%s", ns[i], (i < nn) ? "      " : "\n" }
+            for (k = 1; k <= rows; k++) {
+                name = label[k]
+                if (cnt[name] > 1) { name = name " lev " (lev[label[k]]++) }
+                for (m = 1; m <= 2; m++) {
+                    printf "  %-14s%-5s", (m == 1) ? name : "", (m == 1) ? "Linf" : "L2"
+                    for (i = 1; i <= nn; i++) {
+                        printf "%11.3e", e[i,k,m]
+                        if (i < nn && e[i,k,m] > 1e-12 && e[i+1,k,m] > 1e-12) {
+                            printf "%6.2f", log(e[i,k,m] / e[i+1,k,m]) / log(2)
+                        } else if (i < nn) { printf "      " }
+                    }
+                    printf "\n"
+                }
+            }
+        }'
+}
+
+for n in 16 32 64; do
+    ./incflo3d.gnu.MPI.ex inputs.divu_source_ballistic amr.n_cell="$n $n $n" incflo.fixed_dt=$(dt 0.5 $n) >& out.ballistic.$n
+done
+
+echo "603, periodic: errors at the final time, Linf and L2, and the rates log2(e(n) / e(2n))"
+rates ballistic 7 16 32 64

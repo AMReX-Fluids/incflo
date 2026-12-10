@@ -1,0 +1,43 @@
+# div(u) = S: ballistic potential flow with an exact solution (incflo.probtype = 603; see
+# src/prob/prob_divu_ballistic.H), periodic, with a uniform velocity.  The error_* plot
+# variables hold the differences from the exact solution.  The run must end before the particle
+# paths cross (t = 1.1), which incflo checks at startup.
+
+stop_time               =   0.375
+max_step                =   -1
+
+incflo.cfl              =   0.5
+incflo.init_shrink      =   1.0
+
+amr.plot_int            =   100000
+amr.check_int           =   -1
+amr.plotVariables       =   velx vely velz gpx gpy gpz p density tracer divu_source error_u error_v error_w error_p error_density error_tracer
+
+incflo.use_divu_source  =   1
+# Closed domain; the mean of S is zero here
+incflo.divu_source_allow_closed = 1
+
+incflo.constant_density =   0
+incflo.ro_0             =   1.
+incflo.mu               =   0.05
+incflo.diffusion_type   =   1
+incflo.gravity          =   0.  0.  0.
+
+incflo.ntrac            =   2
+incflo.advect_tracer    =   1
+incflo.trac_is_conservative = 1  0
+incflo.mu_s             =   0.  0.
+
+amr.n_cell              =   32  32  32
+amr.max_level           =   0
+
+geometry.prob_lo        =   0.  0.  0.
+geometry.prob_hi        =   1.  1.  1.
+geometry.is_periodic    =   1   1   1
+
+incflo.probtype         =   603
+incflo.ic_u             =   0.3
+incflo.ic_v             =   0.2
+incflo.ic_w             =   0.1
+
+incflo.verbose          =   1

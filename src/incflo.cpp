@@ -32,11 +32,7 @@ incflo::incflo ()
 
     init_bcs();
 
-    if (m_use_divu_source && has_inout_bndry) {
-        // enforceInOutSolvability matches outflow to inflow, which assumes the
-        // integral of S is zero
-        amrex::Abort("incflo.use_divu_source is not yet implemented with direction_dependent boundaries");
-    }
+    check_divu_source_bcs();
 
     init_advection();
 
@@ -50,15 +46,15 @@ void incflo::InitData ()
 {
     BL_PROFILE("incflo::InitData()");
 
+    // This tells the Cluster routine to use the new chopping routine which
+    // rejects cuts if they don't improve the efficiency.
+    SetUseNewChop();
+
     if (m_restart_file.empty())
     {
         // This tells the AmrMesh class not to iterate when creating the initial
         // grid hierarchy
         // SetIterateToFalse();
-
-        // This tells the Cluster routine to use the new chopping routine which
-        // rejects cuts if they don't improve the efficiency
-        SetUseNewChop();
 
         // This is an AmrCore member function which recursively makes new levels
         // with MakeNewLevelFromScratch.

@@ -52,22 +52,7 @@ Velocity constraint:
 
 .. math:: \nabla \cdot U = 0
 
-or, with ``incflo.use_divu_source = 1``, the constraint
-
-.. math:: \nabla \cdot U = S
-
-for a given source :math:`S`, as in low Mach number models. Mass is still conserved, so
-the density changes along particle paths as :math:`D\rho/Dt = -\rho S`. With
-``incflo.constant_density = 1`` the density is not evolved, so mass is not conserved:
-the constraint adds mass at the rate :math:`\rho_0 S` per unit volume. That is not a low
-Mach number model, and incflo warns about it, but it has exact solutions that are useful
-for testing. :math:`S` comes from ``incflo::compute_divu_source``, which by default
-uses an analytic :math:`S` defined for the chosen ``incflo.probtype``. It is virtual,
-so a class derived from ``incflo`` can compute :math:`S` from the state instead.
-In a closed domain (only walls and periodic boundaries) the
-projections can only enforce :math:`\nabla \cdot U = S - \bar{S}`, where :math:`\bar{S}` is
-the mean of :math:`S`; incflo warns when :math:`\bar{S} \ne 0`. That is a uniform change
-of the thermodynamic pressure, which incflo does not evolve.
+or, with ``incflo.use_divu_source = 1``, :math:`\nabla \cdot U = S` (see :ref:`sec:DivuSource`).
 
 Tracer(s): for conservative,
 
@@ -85,6 +70,47 @@ By default, :math:`H_s = 0`,  :math:`H_T = 0`, and :math:`{\bf H}_U = {\bf 0}`.
 If gravity is set (``incflo.gravity``), then :math:`{\bf H}_U = \rho {\bf g}`, except for the
 Boussinesq problems (``incflo.probtype`` = 11, 111, 112, 113 and 500), which use
 :math:`{\bf H}_U = \rho s_0 {\bf g}`, where :math:`s_0` is the first tracer.
+
+.. _sec:DivuSource:
+
+Divergence constraint with a source
+-----------------------------------
+
+With ``incflo.use_divu_source = 1``, incflo replaces the constraint :math:`\nabla \cdot U = 0` by
+
+.. math:: \nabla \cdot U = S
+
+for a given source :math:`S`, as in low Mach number models. Mass is still conserved, so the
+density changes along particle paths as :math:`D\rho/Dt = -\rho S`. With
+``incflo.constant_density = 1`` the density is not evolved, so the constraint adds mass at the
+rate :math:`\rho_0 S` per unit volume. That is not a low Mach number model, and incflo warns
+about it, but it has exact solutions that are useful for testing.
+
+:math:`S` can be analytic or computed from the state, by default for a single-component ideal gas
+at a constant thermodynamic pressure, heated only by conduction:
+
+.. math:: S = \frac{\nabla \cdot k \nabla T}{\rho c_p T}
+
+where :math:`k` is the thermal conductivity and :math:`c_p` is the specific heat at constant
+pressure. It uses the operator of the
+temperature diffusion, so that :math:`S` matches the conduction in the temperature equation, and
+needs ``incflo.use_temperature = 1``. A class derived from ``incflo`` can override this :math:`S`
+to support other low Mach number models.
+
+The constraint is meant for open domains, where the volume that :math:`S` creates leaves through
+a pressure outflow (or enters through it, where :math:`S < 0`). incflo aborts with a pressure
+inflow, a mixed or direction-dependent boundary, or a mass inflow without a pressure outflow.
+In a closed domain (only walls and periodic boundaries) it aborts unless
+``incflo.divu_source_allow_closed = 1``. There the mean of :math:`S`, :math:`\bar{S}`, must
+be zero, as in a periodic or adiabatic closed domain: a nonzero :math:`\bar{S}` would mean that the
+thermodynamic pressure changes in time, while incflo assumes it is constant. (With
+:math:`\bar{S} \ne 0`, the projections enforce :math:`\nabla \cdot U = S - \bar{S}` instead.)
+With ``incflo.verbose > 1``, incflo prints the discrete integral of :math:`S`, which is zero only
+to truncation error.
+
+At pressure outflows, :math:`S` should remain negligible. This is a current limitation of
+incflo's outflow boundary conditions and could be removed with an implementation that is
+consistent with the constraint for nonzero :math:`S`.
 
 .. _sec:BackgroundPressure:
 
