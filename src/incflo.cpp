@@ -50,15 +50,15 @@ void incflo::InitData ()
 {
     BL_PROFILE("incflo::InitData()");
 
+    // This tells the Cluster routine to use the new chopping routine which
+    // rejects cuts if they don't improve the efficiency.
+    SetUseNewChop();
+
     if (m_restart_file.empty())
     {
         // This tells the AmrMesh class not to iterate when creating the initial
         // grid hierarchy
         // SetIterateToFalse();
-
-        // This tells the Cluster routine to use the new chopping routine which
-        // rejects cuts if they don't improve the efficiency
-        SetUseNewChop();
 
         // This is an AmrCore member function which recursively makes new levels
         // with MakeNewLevelFromScratch.
