@@ -32,11 +32,7 @@ incflo::incflo ()
 
     init_bcs();
 
-    if (m_use_divu_source && has_inout_bndry) {
-        // enforceInOutSolvability matches outflow to inflow, which assumes the
-        // integral of S is zero
-        amrex::Abort("incflo.use_divu_source is not yet implemented with direction_dependent boundaries");
-    }
+    check_divu_source_bcs();
 
     init_advection();
 

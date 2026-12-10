@@ -164,4 +164,24 @@
                     amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& dx,
                     amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& problo,
                     amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& probhi) const;
+
+    void init_divu_ballistic (amrex::Box const& vbx,
+                              amrex::Array4<amrex::Real> const& vel,
+                              amrex::Array4<amrex::Real> const& density,
+                              amrex::Array4<amrex::Real> const& tracer,
+                              amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& dx,
+                              amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& problo,
+                              amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& probhi) const;
+
+    void check_divu_ballistic (int lev) const;
+
+    void init_divu_hotspot (amrex::Box const& vbx,
+                            amrex::Array4<amrex::Real> const& density,
+                            amrex::Array4<amrex::Real> const& tracer,
+                            amrex::Array4<amrex::Real> const& temperature,
+                            amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& dx,
+                            amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& problo,
+                            amrex::GpuArray<amrex::Real, AMREX_SPACEDIM> const& probhi) const;
+
+    void check_divu_hotspot (int lev) const;
 #endif

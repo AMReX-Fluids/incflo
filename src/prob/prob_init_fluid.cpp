@@ -1,9 +1,22 @@
 #include <incflo.H>
+#include <prob_divu_ballistic.H>
 
 using namespace amrex;
 
+// For probtypes that require it, check that assumptions are met.
+void incflo::prob_check_inputs (int lev) const
+{
+    if (603 == m_probtype) {
+        check_divu_ballistic(lev);
+    } else if (604 == m_probtype) {
+        check_divu_hotspot(lev);
+    }
+}
+
 void incflo::prob_init_fluid (int lev)
 {
+    prob_check_inputs(lev);
+
     auto& ld = *m_leveldata[lev];
     Box const& domain = geom[lev].Domain();
     auto const& dx = geom[lev].CellSizeArray();
@@ -39,11 +52,6 @@ void incflo::prob_init_fluid (int lev)
         const Box& gbx = mfi.fabbox();
         if (0 == m_probtype || 114 == m_probtype )
         { }
-        else if (600 == m_probtype || 601 == m_probtype || 602 == m_probtype)
-        {
-            // div(u) = S tests: the flow comes from the initial projection with S
-            // (prob_divu_source), so the defaults are all we need
-        }
         else if (1 == m_probtype)
         {
             init_taylor_green(vbx, gbx,
@@ -198,6 +206,22 @@ void incflo::prob_init_fluid (int lev)
                                domain, dx, problo, probhi);
         }
 #endif
+        else if (603 == m_probtype)
+        {
+            init_divu_ballistic(vbx,
+                                ld.velocity.array(mfi),
+                                ld.density.array(mfi),
+                                ld.tracer.array(mfi),
+                                dx, problo, probhi);
+        }
+        else if (604 == m_probtype)
+        {
+            init_divu_hotspot(vbx,
+                              ld.density.array(mfi),
+                              ld.tracer.array(mfi),
+                              ld.temperature.array(mfi),
+                              dx, problo, probhi);
+        }
         else if (2000 == m_probtype)
         {
             init_rotating_flow(vbx, gbx,
@@ -1196,4 +1220,223 @@ void incflo::init_burggraf (Box const& vbx, Box const& /*gbx*/,
         vel(i,j,k,2) = Real(0);
 #endif
     });
+}
+
+// probtype 603: the ballistic potential flow (prob_divu_ballistic.H) at t = 0, where a = x.
+// The initial projection with S leaves this velocity unchanged.
+void incflo::init_divu_ballistic (Box const& vbx,
+                                  Array4<Real> const& vel,
+                                  Array4<Real> const& density,
+                                  Array4<Real> const& tracer,
+                                  GpuArray<Real, AMREX_SPACEDIM> const& dx,
+                                  GpuArray<Real, AMREX_SPACEDIM> const& problo,
+                                  GpuArray<Real, AMREX_SPACEDIM> const& probhi) const
+{
+    GpuArray<Real,AMREX_SPACEDIM> const U{AMREX_D_DECL(m_ic_u, m_ic_v, m_ic_w)};
+    GpuArray<int,AMREX_SPACEDIM> wall;
+    for (int d = 0; d < AMREX_SPACEDIM; ++d) { wall[d] = geom[0].isPeriodic(d) ? 0 : 1; }
+    Real const ro_0 = m_ro_0;
+    bool const evolve_density = !m_constant_density;
+    int const ntrac = m_ntrac;
+
+    ParallelFor(vbx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+    {
+        IntVect const iv(AMREX_D_DECL(i,j,k));
+        GpuArray<Real,AMREX_SPACEDIM> x;
+        for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+            x[d] = problo[d] + (Real(iv[d]) + Real(0.5)) * dx[d];
+        }
+        IncfloDivuBallistic r;
+        incflo_divu_ballistic(x, Real(0.0), U, problo, probhi, wall, r);
+        for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+            vel(i,j,k,d) = r.vel[d];
+        }
+        if (evolve_density) {
+            density(i,j,k) = ro_0 * r.rho0;
+        }
+        for (int n = 0; n < ntrac; ++n) {
+            tracer(i,j,k,n) = r.s0;
+        }
+    });
+}
+
+// probtype 603: the exact solution assumes these.  Also check that the particle paths do not
+// cross before the end of the run (with a 10% margin), where the solution stops existing.
+void incflo::check_divu_ballistic (int lev) const
+{
+    // At the walls the velocity and its normal derivative vanish, so they can be no-slip or slip
+    bool has_wall = false;
+    for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+        if (!geom[lev].isPeriodic(d)) {
+            has_wall = true;
+            for (auto const side : {Orientation::low, Orientation::high}) {
+                auto const bct = m_bc_type[Orientation(d,side)];
+                if (bct != BC::no_slip_wall && bct != BC::slip_wall) {
+                    amrex::Abort("incflo.probtype = 603 needs walls in the non-periodic "
+                                 "directions");
+                }
+            }
+        }
+    }
+    bool zero_gravity = true;
+    for (int d = 0; d < AMREX_SPACEDIM; ++d) { zero_gravity = zero_gravity && m_gravity[d] == 0.0; }
+    bool zero_tracer_diffusion = true;
+    if (m_advect_tracer) {
+        for (int n = 0; n < m_ntrac; ++n) { zero_tracer_diffusion = zero_tracer_diffusion && m_mu_s[n] == 0.0; }
+    }
+    if (!m_use_divu_source || m_fluid_model != FluidModel::Newtonian || !zero_gravity ||
+        !zero_tracer_diffusion) {
+        amrex::Abort("incflo.probtype = 603 requires incflo.use_divu_source = 1, a Newtonian "
+                     "fluid, no gravity and no tracer diffusion");
+    }
+    if (has_wall && (m_ic_u != 0.0 || m_ic_v != 0.0 || m_ic_w != 0.0)) {
+        amrex::Abort("incflo.probtype = 603 with walls needs incflo.ic_u = ic_v = ic_w = 0");
+    }
+
+    Real t_end = m_stop_time;
+    if (t_end <= 0.0 && m_fixed_dt > 0.0 && m_max_step > 0) { t_end = m_max_step * m_fixed_dt; }
+    if (t_end <= 0.0) {
+        amrex::Print() << "WARNING: incflo.probtype = 603: cannot check that the particle "
+                       << "paths do not cross before the end of the run\n";
+        return;
+    }
+    Real const t_check = Real(1.1) * t_end;
+    auto const& dx = geom[lev].CellSizeArray();
+    auto const& problo = geom[lev].ProbLoArray();
+    auto const& probhi = geom[lev].ProbHiArray();
+    GpuArray<int,AMREX_SPACEDIM> wall;
+    for (int d = 0; d < AMREX_SPACEDIM; ++d) { wall[d] = geom[lev].isPeriodic(d) ? 0 : 1; }
+    ReduceOps<ReduceOpMin> reduce_op;
+    ReduceData<Real> reduce_data(reduce_op);
+    for (MFIter mfi(m_leveldata[lev]->density); mfi.isValid(); ++mfi) {
+        reduce_op.eval(mfi.validbox(), reduce_data,
+        [=] AMREX_GPU_DEVICE (int i, int j, int k) -> GpuTuple<Real>
+        {
+            amrex::ignore_unused(k);
+            IntVect const iv(AMREX_D_DECL(i,j,k));
+            Real a[AMREX_SPACEDIM];
+            for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+                a[d] = problo[d] + (Real(iv[d]) + Real(0.5)) * dx[d];
+            }
+            return { incflo_divu_ballistic_minor(a, t_check, problo, probhi, wall) };
+        });
+    }
+    Real minor = amrex::get<0>(reduce_data.value());
+    ParallelDescriptor::ReduceRealMin(minor);
+    if (minor <= 0.0) {
+        amrex::Abort("incflo.probtype = 603: the particle paths cross before (or within 10% of) "
+                     "the end of the run; stop earlier");
+    }
+}
+
+namespace {
+// The inputs of the hot spot (probtype 604):
+//   hotspot.center     its centre, as fractions of each domain length (default 0.5 [0.5] 0.4)
+//   hotspot.sigma      its width, as a fraction of the smallest domain length (default 0.1);
+//                      the same in every direction, so the hot spot is round in any domain
+//   hotspot.amplitude  its peak temperature excess, T / ic_tem - 1 (default 1)
+struct HotspotParams
+{
+    GpuArray<Real,AMREX_SPACEDIM> xc;
+    Real sigma;
+    Real A;
+};
+
+HotspotParams read_hotspot_params (GpuArray<Real,AMREX_SPACEDIM> const& problo,
+                                   GpuArray<Real,AMREX_SPACEDIM> const& probhi)
+{
+    Vector<Real> center(AMREX_SPACEDIM, Real(0.5));
+    center[AMREX_SPACEDIM-1] = Real(0.4);
+    Real sigma = Real(0.1);
+    HotspotParams h;
+    h.A = Real(1.0);
+
+    ParmParse pp("hotspot");
+    pp.queryarr("center", center, 0, AMREX_SPACEDIM);
+    pp.query("sigma", sigma);
+    pp.query("amplitude", h.A);
+
+    Real lmin = probhi[0] - problo[0];
+    for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+        h.xc[d] = problo[d] + center[d] * (probhi[d] - problo[d]);
+        lmin = std::min(lmin, probhi[d] - problo[d]);
+    }
+    h.sigma = sigma * lmin;
+    return h;
+}
+}
+
+// probtype 604: a hot spot in a single-component ideal gas at a constant thermodynamic
+// pressure P = ro_0 ic_tem, whose S comes from heat conduction (compute_divu_source_from_state):
+//   T = ic_tem (1 + A exp(-r^2 / sigma^2)),  rho = P / T,
+// with the centre, sigma and A from the hotspot.* inputs (read_hotspot_params).
+void incflo::init_divu_hotspot (Box const& vbx,
+                                Array4<Real> const& density,
+                                Array4<Real> const& tracer,
+                                Array4<Real> const& temperature,
+                                GpuArray<Real, AMREX_SPACEDIM> const& dx,
+                                GpuArray<Real, AMREX_SPACEDIM> const& problo,
+                                GpuArray<Real, AMREX_SPACEDIM> const& probhi) const
+{
+    HotspotParams const h = read_hotspot_params(problo, probhi);
+    GpuArray<Real,AMREX_SPACEDIM> const xc = h.xc;
+    Real const sigma = h.sigma;
+    Real const A = h.A;
+    Real const T_a = m_ic_tem;
+    Real const P = m_ro_0 * m_ic_tem;
+    int const ntrac = m_ntrac;
+
+    ParallelFor(vbx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+    {
+        IntVect const iv(AMREX_D_DECL(i,j,k));
+        Real r2 = Real(0.0);
+        for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+            Real const x = problo[d] + (Real(iv[d]) + Real(0.5)) * dx[d] - xc[d];
+            r2 += x * x;
+        }
+        Real const g = std::exp(-r2 / (sigma * sigma));
+        Real const T = T_a * (Real(1.0) + A * g);
+        temperature(i,j,k) = T;
+        density(i,j,k) = P / T;
+        for (int n = 0; n < ntrac; ++n) {
+            tracer(i,j,k,n) = g;
+        }
+    });
+}
+
+// probtype 604: S assumes an ideal gas, rho T = constant, so the density must be evolved.
+// S must be negligible at any outflow for now, so if found, require the hot spot to start
+// at least 4 sigma from it.
+void incflo::check_divu_hotspot (int lev) const
+{
+    if (!m_use_divu_source || !m_use_temperature || m_constant_density ||
+        m_ic_tem <= 0.0 || m_ro_0 <= 0.0) {
+        amrex::Abort("incflo.probtype = 604 requires incflo.use_divu_source = 1, "
+                     "incflo.use_temperature = 1, incflo.constant_density = 0, and positive "
+                     "incflo.ic_tem and incflo.ro_0");
+    }
+
+    auto const& problo = geom[lev].ProbLoArray();
+    auto const& probhi = geom[lev].ProbHiArray();
+    HotspotParams const h = read_hotspot_params(problo, probhi);
+    if (h.sigma <= 0.0 || h.A <= -1.0) {
+        amrex::Abort("incflo.probtype = 604 requires hotspot.sigma > 0 and "
+                     "hotspot.amplitude > -1");
+    }
+    for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+        if (h.xc[d] <= problo[d] || h.xc[d] >= probhi[d]) {
+            amrex::Abort("incflo.probtype = 604: hotspot.center must be inside the domain "
+                         "(fractions between 0 and 1)");
+        }
+    }
+    for (OrientationIter oit; oit; ++oit) {
+        Orientation const ori = oit();
+        if (m_bc_type[ori] != BC::pressure_outflow) { continue; }
+        int const d = ori.coordDir();
+        Real const dist = ori.isLow() ? h.xc[d] - problo[d] : probhi[d] - h.xc[d];
+        if (dist < Real(4.0) * h.sigma) {
+            amrex::Abort("incflo.probtype = 604: the hot spot must start at least "
+                         "4 sigma from a pressure outflow, where S must be negligible");
+        }
+    }
 }
