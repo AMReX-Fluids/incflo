@@ -1,0 +1,93 @@
+#.......................................#
+# div(u) = S regression test: a hot spot rising in an open box (incflo.probtype = 604)
+#
+# The fluid is a single-component ideal gas at a constant thermodynamic pressure, heated only
+# by conduction, so S = div(k grad T) / (rho cp T) comes from the state
+# (incflo::compute_divu_source_from_state).  The hot spot starts at twice the ambient
+# temperature, with rho T constant, and rises under gravity; the walls are no-slip and
+# adiabatic, and the top is a pressure outflow, where S ~ 0.  The two tracers, in
+# conservative and in convective form, start as the shape of the hot spot.  Here one level of
+# refinement follows the density gradient, regridding every 2 steps: this covers S on new and
+# regridded levels and at the coarse/fine boundary.  The restart test (from chk00006) needs
+# incflo PR #282, so that the restarted run makes the same grids; with more than one rank it
+# can still differ from the original run at roundoff.
+#.......................................#
+
+#.......................................#
+# SOLVER CHOICE
+#.......................................#
+max_step                =   1000        # Max number of time steps
+stop_time               =   0.1         # Final time
+incflo.cfl              =   0.5         # CFL factor
+
+incflo.use_divu_source  =   1           # div(u) = S
+incflo.use_temperature  =   1           # S comes from the conduction of the temperature
+incflo.constant_density =   0           # Evolve the density, so mass is conserved
+incflo.diffusion_type   =   1           # Crank-Nicolson
+
+#.......................................#
+# INPUT AND OUTPUT
+#.......................................#
+amr.plot_int            =   1000        # Only the initial and final plot files
+amr.check_int           =   6           # For the restart test (restartFileNum = 6)
+amr.restart             =   ""          # Checkpoint to restart from
+amr.plt_ccse_regtest    =   1
+
+#.......................................#
+# PHYSICS
+#.......................................#
+incflo.gravity          =   0.  0.  -10. # Gravitational force (3D)
+incflo.ro_0             =   1.          # Ambient density
+incflo.ic_tem           =   1.          # Ambient temperature
+incflo.fluid_model      =   "newtonian" # Fluid model (rheology)
+incflo.mu               =   0.01        # Dynamic viscosity coefficient
+incflo.mu_T             =   0.005       # Thermal conductivity
+incflo.cp               =   1.          # Specific heat
+
+incflo.ntrac            =   2           # Number of tracers
+incflo.advect_tracer    =   true        # Should we update them?
+incflo.trac_is_conservative = 1  0      # Conservative and convective form
+incflo.mu_s             =   0.  0.      # Scalar diffusion coefficients
+
+#.......................................#
+# ADAPTIVE MESH REFINEMENT
+#.......................................#
+amr.n_cell              =   32  32  32  # Grid cells at coarsest AMR level
+amr.max_level           =   1           # Max AMR level in hierarchy
+amr.regrid_int          =   2           # Steps between regrids
+incflo.gradrhoerr       =   0.05        # Refine where the density jumps by more than this (the
+                                        # refined region shrinks as the hot spot cools)
+amr.max_grid_size       =   16          # Max grid size at AMR levels
+amr.blocking_factor     =   8           # Blocking factor for grids
+
+#.......................................#
+# GEOMETRY
+#.......................................#
+geometry.prob_lo        =   0.  0.  0.  # Lo corner coordinates
+geometry.prob_hi        =   1.  1.  1.  # Hi corner coordinates
+geometry.is_periodic    =   0   0   0   # Periodicity x y z (0/1)
+
+xlo.type                =   "nsw"
+xhi.type                =   "nsw"
+ylo.type                =   "nsw"
+yhi.type                =   "nsw"
+zlo.type                =   "nsw"
+zhi.type                =   "po"
+zhi.pressure            =   0.0
+
+#.......................................#
+# INITIAL CONDITIONS
+#.......................................#
+incflo.probtype         =   604
+hotspot.center          =   0.5  0.5  0.4   # fractions of each domain length
+hotspot.sigma           =   0.1         # fraction of the smallest domain length
+hotspot.amplitude       =   1.          # peak T / ic_tem - 1
+
+#.......................................#
+# VERBOSITY
+#.......................................#
+incflo.verbose            =   1         # incflo itself
+mac_proj.verbose          =   1         # MAC Projector
+nodal_proj.verbose        =   1         # Nodal Projector
+scalar_diffusion.verbose  =   1         # Scalar Diffusion
+tensor_diffusion.verbose  =   1         # Tensor Diffusion
