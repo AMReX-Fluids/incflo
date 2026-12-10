@@ -53,6 +53,7 @@
 <li class="toctree-l1 current"><a class="reference internal" href="Fluids_Chapter.html">Solving the Fluid Equations</a><ul class="current">
 <li class="toctree-l2 current"><a class="current reference internal" href="#">Fluid Variables</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#fluid-equations">Fluid Equations</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#divergence-constraint-with-a-source">Divergence constraint with a source</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#background-pressure">Background pressure</a></li>
 </ul>
 </li>
@@ -157,21 +158,7 @@ constant viscosity).</p>
 <p>Velocity constraint:</p>
 <div class="math notranslate nohighlight">
 \[\nabla \cdot U = 0\]</div>
-<p>or, with <code class="docutils literal notranslate"><span class="pre">incflo.use_divu_source</span> <span class="pre">=</span> <span class="pre">1</span></code>, the constraint</p>
-<div class="math notranslate nohighlight">
-\[\nabla \cdot U = S\]</div>
-<p>for a given source <span class="math notranslate nohighlight">\(S\)</span>, as in low Mach number models. Mass is still conserved, so
-the density changes along particle paths as <span class="math notranslate nohighlight">\(D\rho/Dt = -\rho S\)</span>. With
-<code class="docutils literal notranslate"><span class="pre">incflo.constant_density</span> <span class="pre">=</span> <span class="pre">1</span></code> the density is not evolved, so mass is not conserved:
-the constraint adds mass at the rate <span class="math notranslate nohighlight">\(\rho_0 S\)</span> per unit volume. That is not a low
-Mach number model, and incflo warns about it, but it has exact solutions that are useful
-for testing. <span class="math notranslate nohighlight">\(S\)</span> comes from <code class="docutils literal notranslate"><span class="pre">incflo::compute_divu_source</span></code>, which by default
-uses an analytic <span class="math notranslate nohighlight">\(S\)</span> defined for the chosen <code class="docutils literal notranslate"><span class="pre">incflo.probtype</span></code>. It is virtual,
-so a class derived from <code class="docutils literal notranslate"><span class="pre">incflo</span></code> can compute <span class="math notranslate nohighlight">\(S\)</span> from the state instead.
-In a closed domain (only walls and periodic boundaries) the
-projections can only enforce <span class="math notranslate nohighlight">\(\nabla \cdot U = S - \bar{S}\)</span>, where <span class="math notranslate nohighlight">\(\bar{S}\)</span> is
-the mean of <span class="math notranslate nohighlight">\(S\)</span>; incflo warns when <span class="math notranslate nohighlight">\(\bar{S} \ne 0\)</span>. That is a uniform change
-of the thermodynamic pressure, which incflo does not evolve.</p>
+<p>or, with <code class="docutils literal notranslate"><span class="pre">incflo.use_divu_source</span> <span class="pre">=</span> <span class="pre">1</span></code>, <span class="math notranslate nohighlight">\(\nabla \cdot U = S\)</span> (see <a class="reference internal" href="#sec-divusource"><span class="std std-ref">Divergence constraint with a source</span></a>).</p>
 <p>Tracer(s): for conservative,</p>
 <div class="math notranslate nohighlight">
 \[\frac{\partial \rho s}{\partial t} + \nabla \cdot (\rho U s)  =  \nabla \cdot \mu_s \nabla s + \rho H_s\]</div>
@@ -185,6 +172,39 @@ of the thermodynamic pressure, which incflo does not evolve.</p>
 If gravity is set (<code class="docutils literal notranslate"><span class="pre">incflo.gravity</span></code>), then <span class="math notranslate nohighlight">\({\bf H}_U = \rho {\bf g}\)</span>, except for the
 Boussinesq problems (<code class="docutils literal notranslate"><span class="pre">incflo.probtype</span></code> = 11, 111, 112, 113 and 500), which use
 <span class="math notranslate nohighlight">\({\bf H}_U = \rho s_0 {\bf g}\)</span>, where <span class="math notranslate nohighlight">\(s_0\)</span> is the first tracer.</p>
+<section id="divergence-constraint-with-a-source">
+<span id="sec-divusource"></span><h2>Divergence constraint with a source<a class="headerlink" href="#divergence-constraint-with-a-source" title="Link to this heading"></a></h2>
+<p>With <code class="docutils literal notranslate"><span class="pre">incflo.use_divu_source</span> <span class="pre">=</span> <span class="pre">1</span></code>, incflo replaces the constraint <span class="math notranslate nohighlight">\(\nabla \cdot U = 0\)</span> by</p>
+<div class="math notranslate nohighlight">
+\[\nabla \cdot U = S\]</div>
+<p>for a given source <span class="math notranslate nohighlight">\(S\)</span>, as in low Mach number models. Mass is still conserved, so the
+density changes along particle paths as <span class="math notranslate nohighlight">\(D\rho/Dt = -\rho S\)</span>. With
+<code class="docutils literal notranslate"><span class="pre">incflo.constant_density</span> <span class="pre">=</span> <span class="pre">1</span></code> the density is not evolved, so the constraint adds mass at the
+rate <span class="math notranslate nohighlight">\(\rho_0 S\)</span> per unit volume. That is not a low Mach number model, and incflo warns
+about it, but it has exact solutions that are useful for testing.</p>
+<p><span class="math notranslate nohighlight">\(S\)</span> can be analytic or computed from the state, by default for a single-component ideal gas
+at a constant thermodynamic pressure, heated only by conduction:</p>
+<div class="math notranslate nohighlight">
+\[S = \frac{\nabla \cdot k \nabla T}{\rho c_p T}\]</div>
+<p>where <span class="math notranslate nohighlight">\(k\)</span> is the thermal conductivity and <span class="math notranslate nohighlight">\(c_p\)</span> is the specific heat at constant
+pressure. It uses the operator of the
+temperature diffusion, so that <span class="math notranslate nohighlight">\(S\)</span> matches the conduction in the temperature equation, and
+needs <code class="docutils literal notranslate"><span class="pre">incflo.use_temperature</span> <span class="pre">=</span> <span class="pre">1</span></code>. A class derived from <code class="docutils literal notranslate"><span class="pre">incflo</span></code> can override this <span class="math notranslate nohighlight">\(S\)</span>
+to support other low Mach number models.</p>
+<p>The constraint is meant for open domains, where the volume that <span class="math notranslate nohighlight">\(S\)</span> creates leaves through
+a pressure outflow (or enters through it, where <span class="math notranslate nohighlight">\(S &lt; 0\)</span>). incflo aborts with a pressure
+inflow, a mixed or direction-dependent boundary, or a mass inflow without a pressure outflow.
+In a closed domain (only walls and periodic boundaries) it aborts unless
+<code class="docutils literal notranslate"><span class="pre">incflo.divu_source_allow_closed</span> <span class="pre">=</span> <span class="pre">1</span></code>. There the mean of <span class="math notranslate nohighlight">\(S\)</span>, <span class="math notranslate nohighlight">\(\bar{S}\)</span>, must
+be zero, as in a periodic or adiabatic closed domain: a nonzero <span class="math notranslate nohighlight">\(\bar{S}\)</span> would mean that the
+thermodynamic pressure changes in time, while incflo assumes it is constant. (With
+<span class="math notranslate nohighlight">\(\bar{S} \ne 0\)</span>, the projections enforce <span class="math notranslate nohighlight">\(\nabla \cdot U = S - \bar{S}\)</span> instead.)
+With <code class="docutils literal notranslate"><span class="pre">incflo.verbose</span> <span class="pre">&gt;</span> <span class="pre">1</span></code>, incflo prints the discrete integral of <span class="math notranslate nohighlight">\(S\)</span>, which is zero only
+to truncation error.</p>
+<p>At pressure outflows, <span class="math notranslate nohighlight">\(S\)</span> should remain negligible. This is a current limitation of
+incflo’s outflow boundary conditions and could be removed with an implementation that is
+consistent with the constraint for nonzero <span class="math notranslate nohighlight">\(S\)</span>.</p>
+</section>
 <section id="background-pressure">
 <span id="sec-backgroundpressure"></span><h2>Background pressure<a class="headerlink" href="#background-pressure" title="Link to this heading"></a></h2>
 <p>Except for the Boussinesq problems, incflo writes the pressure as <span class="math notranslate nohighlight">\(p = p_0 + p'\)</span>, where the
