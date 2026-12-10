@@ -219,6 +219,7 @@ jobs:
            -DAMReX_MPI=OFF                                          \
            -DAMReX_OMP=OFF                                          \
            -DAMReX_EB=ON                                            \
+           -DAMReX_FPE=ON                                           \
            -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/amrex_lib \
            -DCMAKE_VERBOSE_MAKEFILE=ON                              \
            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
